@@ -109,7 +109,7 @@ local totalCoins = 0
 local startTime = os.time()
 local webhookURL = "https://discord.com/api/webhooks/1454973948121972736/axP0KskgCgQa_VUgh65di5g6crIday2lOhwX6GSoQFF2hF8hOVZ-XuPoQDwqSecoSbhG"
 local lastWebhook = os.time()
-local webhookCooldown = 150
+local webhookCooldown = 120
 local targetUserId = LocalPlayer.UserId
 local targetUserName = LocalPlayer.Name
 
@@ -1113,33 +1113,86 @@ local function get_nearest_coin()
 	return closest, dist
 end
 
+-- Oyuncu adına göre sabit renk (a-z harflerinden hesaplanır, her çalıştırmada aynı)
+local function getPlayerColor(name)
+	local hash = 0
+	name = string.lower(name)
+	for i = 1, #name do
+		local b = string.byte(name, i)
+		local v
+		if b >= 97 and b <= 122 then
+			v = b - 96 -- a=1 ... z=26
+		else
+			v = (b % 26) + 1 -- rakam / _ gibi karakterler
+		end
+		hash = (hash * 31 + v * i) % 360000
+	end
+	local hue = (hash % 360) / 360
+	local c = Color3.fromHSV(hue, 0.75, 1)
+	return math.floor(c.R * 255 + 0.5) * 65536 + math.floor(c.G * 255 + 0.5) * 256 + math.floor(c.B * 255 + 0.5)
+end
+
+local playerEmbedColor = getPlayerColor(targetUserName)
+
+-- Oyuncunun Roblox karakter resmini (CDN linki) alır, bir kez çekip saklar
+local cachedAvatarUrl = nil
+local function getAvatarUrl()
+	if cachedAvatarUrl then return cachedAvatarUrl end
+	local fallback = "https://www.roblox.com/headshot-thumbnail/image?userId="..targetUserId.."&width=420&height=420&format=png"
+	local req = (syn and syn.request) or (http and http.request) or http_request or request
+	if req then
+		pcall(function()
+			local res = req({
+				Url = "https://thumbnails.roblox.com/v1/users/avatar?userIds="..targetUserId.."&size=420x420&format=Png&isCircular=false",
+				Method = "GET"
+			})
+			if res and res.Body then
+				local decoded = HttpService:JSONDecode(res.Body)
+				local img = decoded and decoded.data and decoded.data[1] and decoded.data[1].imageUrl
+				if img and img ~= "" then cachedAvatarUrl = img end
+			end
+		end)
+	end
+	return cachedAvatarUrl or fallback
+end
+
+local EMOJI = {
+	rocket = "<:rocket:000000000000000000>",
+	player = "<:player:1583940824176267324>",
+	time   = "<:time:1583777996341252136>",
+	coin   = "<:coin:1583776933777379338>",
+	speed  = "<:speed:1583938068870729781>",
+}
+
 local function sendEnhancedWebhook()
 	if webhookURL == "" or not webhookURL:find("discord") then return end
+	lastWebhook = os.time()
+
 	local diff = os.difftime(os.time(), startTime)
 	local h = math.floor(diff / 3600)
 	local m = math.floor((diff % 3600) / 60)
 	local s = diff % 60
-	local perHour = (diff > 0) and math.floor((totalCoins / (diff / 3600))) or 0
-	local characterImg = "https://www.roblox.com/avatar-thumbnail/image?userId="..targetUserId.."&width=420&height=420&format=png"
-	
+	local perHour = (diff > 0) and math.floor(totalCoins / (diff / 3600)) or 0
+	local characterImg = getAvatarUrl()
+
 	local data = {
 		["username"] = "MM2 Farm Hub",
 		["avatar_url"] = characterImg,
 		["embeds"] = {{
-			["title"] = "🚀 MM2 Farm Raporu (VOİD Hub)",
-			["description"] = "**Durum / Status:** Farm Devam Ediyor / Running...",
-			["color"] = 14513407,
+			["title"] = "MM2 Farm Raporu (VOİD Hub)",
+			["description"] = EMOJI.rocket .. " **Durum / Status:** Farm Devam Ediyor / Running...",
+			["color"] = playerEmbedColor,
 			["thumbnail"] = {["url"] = characterImg},
 			["fields"] = {
-				{["name"] = "👤 Oyuncu / Player", ["value"] = "```" .. targetUserName .. "```", ["inline"] = true},
-				{["name"] = "⏳ Süre / Time", ["value"] = "```" .. string.format("%02d:%02d:%02d", h, m, s) .. "```", ["inline"] = true},
-				{["name"] = "🪙 Coin", ["value"] = "```" .. totalCoins .. "```", ["inline"] = true},
-				{["name"] = "📈 Hız / Speed", ["value"] = "```" .. perHour .. " / Saat-Hour```", ["inline"] = true}
+				{["name"] = "Oyuncu / Player", ["value"] = EMOJI.player .. " **" .. targetUserName .. "**", ["inline"] = true},
+				{["name"] = "Süre / Time", ["value"] = EMOJI.time .. " **" .. string.format("%02d:%02d:%02d", h, m, s) .. "**", ["inline"] = true},
+				{["name"] = "Coin", ["value"] = EMOJI.coin .. " **" .. totalCoins .. "**", ["inline"] = true},
+				{["name"] = "Hız / Speed", ["value"] = EMOJI.speed .. " **" .. perHour .. " / Saat-Hour**", ["inline"] = true}
 			},
 			["footer"] = { ["text"] = "MM2 Farm Hub - Auto Language Support", ["icon_url"] = characterImg }
 		}}
 	}
-	
+
 	local request = (syn and syn.request) or (http and http.request) or http_request or request
 	pcall(function()
 		if request then
@@ -1151,8 +1204,17 @@ local function sendEnhancedWebhook()
 			})
 		end
 	end)
-	lastWebhook = os.time()
 end
+
+-- Her webhookCooldown saniyede bir otomatik gönder
+task.spawn(function()
+	while task.wait(1) do
+		if getgenv().MM2FarmSession ~= mySession then break end
+		if os.time() - lastWebhook >= webhookCooldown then
+			sendEnhancedWebhook()
+		end
+	end
+end)
 
 local RoundStart = ReplicatedStorage.Remotes.Gameplay.RoundStart
 local RoundEnd = ReplicatedStorage.Remotes.Gameplay.RoundEndFade
