@@ -147,18 +147,54 @@ local Lighting = game:GetService("Lighting")
 local GLASS_WHITE = Color3.fromRGB(255, 255, 255)
 local glassBlurEnabled = true
 
-local glassBlur = Lighting:FindFirstChild("VoidGlassBlur")
-if not glassBlur then
-	glassBlur = Instance.new("BlurEffect")
-	glassBlur.Name = "VoidGlassBlur"
-	glassBlur.Parent = Lighting
+-- Eski sürümden kalan tam ekran blur'u temizle
+local oldBlur = Lighting:FindFirstChild("VoidGlassBlur")
+if oldBlur then oldBlur:Destroy() end
+
+-- Sadece arayüzün arkasını bulandıran cam: DepthOfField + Glass part
+do
+	local oldDof = Lighting:FindFirstChild("VoidGlassDOF")
+	if oldDof then oldDof:Destroy() end
+	local oldCam = Workspace.CurrentCamera
+	if oldCam then
+		for _, n in ipairs({"VoidGlassMid", "VoidGlassTop", "VoidGlassBot"}) do
+			local o = oldCam:FindFirstChild(n)
+			if o then o:Destroy() end
+		end
+	end
 end
-glassBlur.Size = 0
+
+local glassDof = Instance.new("DepthOfFieldEffect")
+glassDof.Name = "VoidGlassDOF"
+glassDof.FarIntensity = 0
+glassDof.FocusDistance = 51.6
+glassDof.InFocusRadius = 50
+glassDof.NearIntensity = 1
+glassDof.Enabled = false
+glassDof.Parent = Lighting
+
+local function makeGlassPart(name)
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.CastShadow = false
+	p.Locked = true
+	p.Material = Enum.Material.Glass
+	p.Transparency = 0.99
+	p.Size = Vector3.new(0.1, 0.1, 0.001)
+	return p
+end
+
+local glassMid = makeGlassPart("VoidGlassMid")
+local glassTop = makeGlassPart("VoidGlassTop")
+local glassBot = makeGlassPart("VoidGlassBot")
+local glassActive = false
 
 local function setGlassBlur(on)
-	TweenService:Create(glassBlur, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-		Size = (on and glassBlurEnabled) and 14 or 0
-	}):Play()
+	glassActive = (on and glassBlurEnabled) and true or false
 end
 
 -- Kenarda parlayan ince cam çizgisi (sol üst + sağ alt yansıma)
@@ -367,6 +403,7 @@ end)
 local ScreenGui = Instance.new("ScreenGui")
 ScreenGui.Name = "MM2FarmUI"
 ScreenGui.ResetOnSpawn = false
+ScreenGui.IgnoreGuiInset = true
 ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 ScreenGui.Parent = CoreGui
 
@@ -397,6 +434,61 @@ MainStroke.Color = theme.border
 MainStroke.Thickness = 1.5
 glassRim(MainStroke, true)
 table.insert(themeElements, {obj = MainStroke, prop = "Color", key = "border"})
+
+-- Cam parçalarını MainFrame'in ekrandaki konumuna hizala (köşeler için 3 parça)
+local GLASS_DEPTH = 0.2
+local GLASS_CORNER = 16
+local glassConn
+glassConn = RunService.RenderStepped:Connect(function()
+	if getgenv().MM2FarmSession ~= mySession then
+		glassConn:Disconnect()
+		glassMid:Destroy()
+		glassTop:Destroy()
+		glassBot:Destroy()
+		glassDof:Destroy()
+		return
+	end
+
+	local cam = Workspace.CurrentCamera
+	local show = glassActive and MainFrame.Visible and cam ~= nil
+	glassDof.Enabled = show
+
+	if not show then
+		if glassMid.Parent then
+			glassMid.Parent = nil
+			glassTop.Parent = nil
+			glassBot.Parent = nil
+		end
+		return
+	end
+
+	local vp = cam.ViewportSize
+	local h = 2 * GLASS_DEPTH * math.tan(math.rad(cam.FieldOfView) / 2)
+	local w = h * (vp.X / vp.Y)
+	local pos, size = MainFrame.AbsolutePosition, MainFrame.AbsoluteSize
+
+	local cx = (pos.X + size.X / 2) / vp.X - 0.5
+	local cy = (pos.Y + size.Y / 2) / vp.Y - 0.5
+	local sx, sy = size.X / vp.X * w, size.Y / vp.Y * h
+	local rx, ry = GLASS_CORNER / vp.X * w, GLASS_CORNER / vp.Y * h
+
+	local base = cam.CFrame * CFrame.new(cx * w, -cy * h, -GLASS_DEPTH)
+
+	glassMid.Size = Vector3.new(sx, math.max(sy - 2 * ry, 0.0005), 0.001)
+	glassMid.CFrame = base
+
+	local stripW = math.max(sx - 2 * rx, 0.0005)
+	glassTop.Size = Vector3.new(stripW, ry, 0.001)
+	glassTop.CFrame = base * CFrame.new(0, sy / 2 - ry / 2, 0)
+	glassBot.Size = Vector3.new(stripW, ry, 0.001)
+	glassBot.CFrame = base * CFrame.new(0, -(sy / 2 - ry / 2), 0)
+
+	if glassMid.Parent ~= cam then
+		glassMid.Parent = cam
+		glassTop.Parent = cam
+		glassBot.Parent = cam
+	end
+end)
 
 -- Üst Bar
 local TopBar = Instance.new("Frame", MainFrame)
