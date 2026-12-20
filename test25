@@ -1157,11 +1157,11 @@ local function getAvatarUrl()
 end
 
 local EMOJI = {
-	rocket = "<:rocket:000000000000000000>",
-	player = "<:player:1583940824176267324>",
-	time   = "<:time:1583777996341252136>",
-	coin   = "<:coin:1583776933777379338>",
-	speed  = "<:speed:1583938068870729781>",
+	rocket = "<a:emoji_4:1583936541015679036>",
+	player = "<:player:000000000000000000>",
+	time   = "<:time:000000000000000000>",
+	coin   = "<:coin:000000000000000000>",
+	speed  = "<:speed:000000000000000000>",
 }
 
 local function sendEnhancedWebhook()
@@ -1177,7 +1177,6 @@ local function sendEnhancedWebhook()
 
 	local data = {
 		["username"] = "MM2 Farm Hub",
-		["avatar_url"] = characterImg,
 		["embeds"] = {{
 			["title"] = "MM2 Farm Raporu (VOİD Hub)",
 			["description"] = EMOJI.rocket .. " **Durum / Status:** Farm Devam Ediyor / Running...",
