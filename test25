@@ -1358,10 +1358,11 @@ end
 
 local EMOJI = {
 	rocket = "<a:emoji_4:1583936541015679036>",
-	player = "<:player:000000000000000000>",
-	time   = "<:time:000000000000000000>",
-	coin   = "<:coin:000000000000000000>",
-	speed  = "<:speed:000000000000000000>",
+	player = "<:player:1583940824176267324>,
+	veriff = "<:veriff:1584275131856068719>",
+	time   = "<:time:1583777996341252136>",
+	coin   = "<:coin:1583776933777379338>",
+	speed  = "<:speed:1583938068870729781>",
 }
 
 local function sendEnhancedWebhook()
@@ -1383,7 +1384,7 @@ local function sendEnhancedWebhook()
 			["color"] = playerEmbedColor,
 			["thumbnail"] = {["url"] = characterImg},
 			["fields"] = {
-				{["name"] = "Oyuncu / Player", ["value"] = EMOJI.player .. " **" .. targetUserName .. "**", ["inline"] = true},
+				{["name"] = "Oyuncu / Player", ["value"] = EMOJI.player .. " **" .. targetUserName .. "** " .. EMOJI.veriff, ["inline"] = true},
 				{["name"] = "Süre / Time", ["value"] = EMOJI.time .. " **" .. string.format("%02d:%02d:%02d", h, m, s) .. "**", ["inline"] = true},
 				{["name"] = "Coin", ["value"] = EMOJI.coin .. " **" .. totalCoins .. "**", ["inline"] = true},
 				{["name"] = "Hız / Speed", ["value"] = EMOJI.speed .. " **" .. perHour .. " / Saat-Hour**", ["inline"] = true}
